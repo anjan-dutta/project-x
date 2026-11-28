@@ -398,13 +398,17 @@ figure.slide figcaption { font-size: .85rem; color: var(--slate); }
 .on-navy .vcard p { color: var(--on-navy-mute); }
 .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 24px; }
 .vplayer { position: fixed; inset: 0; z-index: 130; background: rgba(13,27,46,.92); display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
-.vplayer .frame { width: min(1100px, 100%); display: grid; gap: 12px; }
+.vplayer .frame { width: min(1200px, 100%); display: grid; gap: 20px; align-items: center; }
+@media (min-width: 860px) { .vplayer .frame { grid-template-columns: 1fr 1fr; gap: 28px; } }
+.vplayer .vtext { background: #fff; color: var(--ink, #0d1b2e); border-radius: 8px; padding: 24px; display: grid; gap: 12px; max-height: min(70vh, 560px); overflow-y: auto; }
+.vplayer .vlen { font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--slate); }
+.vplayer .vpoints { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; font-size: .95rem; line-height: 1.55; }
 .vplayer .ratio { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
 .vplayer iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .vplayer .soon-msg { color: #fff; text-align: center; padding: 24px; display: grid; gap: 8px; max-width: 46ch; }
 .vplayer .soon-msg span { color: var(--on-navy-mute); font-size: .92rem; }
-.vplayer .vtitle { color: #fff; font-weight: 700; }
-.vplayer .vsum { color: var(--on-navy-mute); font-size: .92rem; max-width: 80ch; }
+.vplayer .vtitle { font-weight: 700; font-size: 1.3rem; margin: 0; }
+.vplayer .vsum { color: var(--slate); font-size: 1rem; line-height: 1.6; margin: 0; }
 .vplayer .x { position: absolute; top: calc(16px + env(safe-area-inset-top, 0px)); right: calc(16px + env(safe-area-inset-right, 0px)); }
 
 /* Two engines: consulting x agentic AI, equal weight */
@@ -975,8 +979,12 @@ figure.slide figcaption { font-size: .85rem; color: var(--slate); }
 <div class="vplayer" id="vplayer" hidden role="dialog" aria-modal="true" aria-labelledby="vpTitle">
   <div class="frame">
     <div class="ratio" id="vpRatio"></div>
-    <p class="vtitle" id="vpTitle"></p>
-    <p class="vsum" id="vpSum"></p>
+    <div class="vtext">
+      <span class="vlen" id="vpLen"></span>
+      <h3 class="vtitle" id="vpTitle"></h3>
+      <p class="vsum" id="vpSum"></p>
+      <ul class="vpoints" id="vpPoints"></ul>
+    </div>
   </div>
   <button class="x" id="vpClose" aria-label="Close video">✕</button>
 </div>
@@ -1027,7 +1035,13 @@ figure.slide figcaption { font-size: .85rem; color: var(--slate); }
      Host on YouTube (or Vimeo) and paste each video's ID into `youtube`. Until an ID is set,
      the card shows "Coming soon". Nothing loads from YouTube until a visitor presses play. */
   const VIDEOS = {
-    'overview':      { title: 'ShriMedh in three minutes', len: '≈3 min', youtube: '', summary: 'Everything we present on this site in one place: supply chain consulting and Agentic AI solutions, the industries we serve, and how a partnership with ShriMedh works.' },
+    'overview':      { title: 'ShriMedh in three minutes', len: '≈3 min', youtube: '', summary: 'Everything we present on this site in one place: supply chain consulting and Agentic AI solutions, the industries we serve, and how a partnership with ShriMedh works.',
+      points: [
+        'Supply chain consulting: India market entry and setup, global sourcing, import-export and customs, warehousing and cold chain, order-to-cash and compliance, and restructuring.',
+        'Agentic AI solutions: AI agents that plan, monitor and prepare actions for your team to approve.',
+        'A six-phase framework, from diagnostic review to governed KPIs, so improvements stick.',
+        'We partner with your team end to end, from the first conversation to running operations.'
+      ] },
     'india-setup':   { title: 'India market entry & setup', len: '≈2 min', youtube: '', summary: 'How overseas companies go from first warehouse lease to a licensed, running operation in India.' },
     'sourcing':      { title: 'Global sourcing & supplier enablement', len: '≈2 min', youtube: '', summary: 'Sourcing electronics, medical devices and chemicals, and scoring suppliers on how reliably they actually deliver.' },
     'customs':       { title: 'Import-export & customs facilitation', len: '≈2 min', youtube: '', summary: 'Moving regulated goods across borders: filings, SVB, drug officials and the documents that keep cargo moving.' },
@@ -1055,8 +1069,9 @@ figure.slide figcaption { font-size: .85rem; color: var(--slate); }
     vpReturn = document.activeElement;
     $('#vpRatio').innerHTML = v.youtube
       ? `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.youtube)}?autoplay=1&rel=0" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
-      : `<div class="soon-msg"><b>Video coming soon</b><span>${esc(v.summary)}</span></div>`;
-    $('#vpTitle').textContent = v.title; $('#vpSum').textContent = v.youtube ? v.summary : '';
+      : `<div class="soon-msg"><b>Video coming soon</b><span>Read the overview alongside in the meantime.</span></div>`;
+    $('#vpTitle').textContent = v.title; $('#vpSum').textContent = v.summary; $('#vpLen').textContent = v.len;
+    $('#vpPoints').innerHTML = (v.points || []).map(t => `<li>${esc(t)}</li>`).join(''); $('#vpPoints').hidden = !v.points;
     vp.hidden = false; document.body.style.overflow = 'hidden'; $('#vpClose').focus();
   }
   function closeVideo() { vp.hidden = true; $('#vpRatio').innerHTML = ''; document.body.style.overflow = ''; if (vpReturn) vpReturn.focus(); }
