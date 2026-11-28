@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Connect Gmail or Outlook with explicit consent and get reports on your mailbox, computed entirely in your browser from message metadata only.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%E2%9C%89%EF%B8%8F</text></svg>">
+<title>Mailbox Reports</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+  .consent { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 24px 26px; }
+  .consent h3 { margin-bottom: 14px; }
+  .consent-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 32px; margin-bottom: 20px; }
+  .consent-grid h4 { font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; font-weight: 500; margin: 0 0 8px; }
+  .consent-grid .yes h4 { color: var(--ok); }
+  .consent-grid .no h4 { color: var(--crit); }
+  .consent-grid ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14.5px; }
+  .consent-grid li + li { margin-top: 4px; }
+  .agree { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 6px; background: var(--accent-dim); font-size: 15px; cursor: pointer; }
+  .agree input { margin-top: 5px; width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
+
+  .providers { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+  .provider-btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 12px 20px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--ink); font: 500 15px var(--sans); cursor: pointer;
+  }
+  .provider-btn:hover:not(:disabled) { border-color: var(--accent); }
+  .provider-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .provider-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .provider-btn .mark { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .provider-btn.sample .mark { background: var(--muted); }
+  .hint { font-size: 13.5px; color: var(--faint); margin-top: 12px; }
+  code { font-family: var(--mono); font-size: .9em; }
+
+  .accounts { display: flex; flex-direction: column; gap: 0; margin-top: 22px; }
+  .acct { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line-soft); font-size: 15px; }
+  .acct:first-child { border-top: 0; }
+  .acct .who b { font-weight: 600; }
+  .acct .who span { color: var(--faint); font-family: var(--mono); font-size: 12px; margin-left: 8px; }
+  .acct .state { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .progress { height: 4px; background: var(--line-soft); border-radius: 2px; overflow: hidden; margin-top: 6px; }
+  .progress i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .tile { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 16px 18px; }
+  .tile .k { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .tile .v { font-size: 28px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .tile .s { font-size: 13px; color: var(--muted); }
+
+  .chart { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 20px 20px 14px; }
+  .chart-title { font-weight: 600; font-size: 15px; margin: 0 0 2px; }
+  .chart-sub { font-size: 13.5px; color: var(--muted); margin: 0 0 18px; }
+  .bars { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 180px; border-bottom: 1px solid var(--line); }
+  .bars .b { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default; }
+  .bars .b i { display: block; width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 1px; }
+  .bars .b:hover i, .bars .b:focus i { opacity: .75; }
+  .bars .gridline { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line-soft); pointer-events: none; }
+  .bars .gridline span { position: absolute; right: 0; top: -18px; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+  .xaxis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--faint); margin-top: 6px; }
+
+  .heat { display: grid; grid-template-columns: 34px repeat(24, minmax(0, 1fr)); gap: 2px; font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+  .heat .c { aspect-ratio: 1; border-radius: 2px; background: var(--line-soft); }
+  .heat .c:hover { outline: 2px solid var(--ink); outline-offset: -1px; }
+  .heat .rl { display: flex; align-items: center; }
+  .heat .hl { text-align: center; overflow: visible; white-space: nowrap; }
+  .heat-legend { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+  .heat-legend .ramp { width: 120px; height: 8px; border-radius: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 10%, var(--surface)), var(--accent)); }
+
+  .tip { position: fixed; pointer-events: none; z-index: 10; background: var(--ink); color: var(--paper); font-size: 13px; padding: 6px 10px; border-radius: 4px; white-space: nowrap; opacity: 0; transition: opacity .08s; }
+  .tip b { font-weight: 600; }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .rtable { width: 100%; min-width: 0; font-size: 14px; }
+  .rtable th { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); font-weight: 500; }
+  .rtable td:first-child { white-space: normal; word-break: break-word; font-weight: 500; }
+  .rtable td.n, .rtable th.n { text-align: right; font-variant-numeric: tabular-nums; padding-right: 0; padding-left: 12px; }
+  .rtable td small { display: block; color: var(--faint); font-weight: 400; font-size: 12px; }
+  .pill { display: inline-block; font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--line); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
+  details.tv { margin-top: 12px; font-size: 13.5px; }
+  details.tv summary { cursor: pointer; color: var(--muted); }
+  details.tv table { min-width: 0; font-size: 13px; margin-top: 8px; }
+  .empty { color: var(--faint); font-style: italic; font-size: 14.5px; }
+  .sample-flag { display: inline-block; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--warn); border: 1px solid var(--warn); border-radius: 3px; padding: 2px 8px; margin-left: 10px; vertical-align: 3px; }
+  .stack-gap > * + * { margin-top: 16px; }
+
+  @media (max-width: 700px) {
+    .wrap { padding: 0 16px; }
+    .consent { padding: 18px 16px; }
+    .consent-grid, .two { grid-template-columns: 1fr; }
+    .acct { grid-template-columns: minmax(0, 1fr) auto; }
+    .acct .who { overflow-wrap: anywhere; }
+    .acct .state { grid-column: 1 / -1; grid-row: 2; }
+    .heat { grid-template-columns: 28px repeat(24, minmax(0, 1fr)); gap: 1px; font-size: 9px; }
+    .heat .hl:nth-child(odd) { visibility: hidden; }
+  }
+  @media print {
+    .sitenav, #connectSection, .controls, .tip, details.tv { display: none !important; }
+    section { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <nav class="sitenav">
+    <a href="./">System design</a>
+    <a href="market-research.html">Market research</a>
+    <a href="demo.html">Demo</a>
+    <a href="email-reports.html" aria-current="page">Mailbox reports</a>
+  </nav>
+
+  <header>
+    <p class="kicker">Mailbox reports / Gmail and Outlook</p>
+    <h1>Reports on your inbox, with your permission</h1>
+    <p class="standfirst">Connect a Gmail or Outlook account and see who sends you mail, when it arrives, and which senders you never open. The page reads message headers only, never the content, and the analysis runs entirely in your browser.</p>
+  </header>
+
+  <section id="connectSection">
+    <h2>1 &middot; Consent</h2>
+    <div class="consent">
+      <h3>What this page will access</h3>
+      <div class="consent-grid">
+        <div class="yes">
+          <h4>Read</h4>
+          <ul>
+            <li>Sender name and address</li>
+            <li>Subject line and date received</li>
+            <li>Read or unread status, and folder or label</li>
+            <li>Whether a message has attachments</li>
+            <li>Your own email address, to tell sent mail from received mail</li>
+          </ul>
+        </div>
+        <div class="no">
+          <h4>Never</h4>
+          <ul>
+            <li>Message bodies or attachments. The permission requested does not allow it.</li>
+            <li>Sending, deleting, moving or marking mail. Access is read-only.</li>
+            <li>Uploading anything. There is no server. Data stays in this tab.</li>
+            <li>Storing anything. Closing or reloading the tab erases it all.</li>
+          </ul>
+        </div>
+      </div>
+      <label class="agree">
+        <input type="checkbox" id="agree">
+        <span>I agree to let this page read the message details listed above from the accounts I connect, to build reports in this browser tab. I can disconnect at any time.</span>
+      </label>
+
+      <div class="providers">
+        <button class="provider-btn" id="btnGoogle" disabled><span class="mark"></span>Connect Gmail</button>
+        <button class="provider-btn" id="btnMicrosoft" disabled><span class="mark"></span>Connect Outlook</button>
+        <button class="provider-btn sample" id="btnSample"><span class="mark"></span>Try with sample data</button>
+      </div>
+      <p class="hint" id="configHint"></p>
+    </div>
+
+    <div class="controls" style="margin:22px 0 0">
+      <div class="field">
+        <label for="limit">Messages per account</label>
+        <select id="limit">
+          <option value="250">Latest 250</option>
+          <option value="500" selected>Latest 500</option>
+          <option value="1000">Latest 1,000</option>
+          <option value="2000">Latest 2,000</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="accounts" id="accounts"></div>
+    <div class="demo-status" id="status" role="status" style="margin-top:18px; display:none"></div>
+  </section>
+
+  <div id="report" hidden>
+    <section>
+      <h2>2 &middot; Report <span id="sampleFlag"></span></h2>
+      <div class="controls">
+        <div class="field">
+          <label for="acctFilter">Account</label>
+          <select id="acctFilter"></select>
+        </div>
+        <button class="btn-min" id="csvBtn">Download CSV</button>
+        <button class="btn-min" id="printBtn">Print or save PDF</button>
+      </div>
+      <p id="rangeLine" style="color:var(--muted); font-size:14.5px; margin:-8px 0 18px"></p>
+      <div class="tiles" id="tiles"></div>
+    </section>
+
+    <section class="stack-gap">
+      <h2>Volume and timing</h2>
+      <div class="chart">
+        <p class="chart-title">Messages received per week</p>
+        <p class="chart-sub" id="weeklySub"></p>
+        <div class="bars" id="weekly"></div>
+        <div class="xaxis" id="weeklyAxis"></div>
+        <details class="tv"><summary>Show as table</summary><div id="weeklyTable"></div></details>
+      </div>
+      <div class="chart">
+        <p class="chart-title">When mail arrives</p>
+        <p class="chart-sub" id="heatSub"></p>
+        <div class="heat" id="heat"></div>
+        <div class="heat-legend"><span>fewer</span><span class="ramp"></span><span>more</span><span style="margin-left:auto">your local time</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Who sends you mail</h2>
+      <div class="two">
+        <div class="chart">
+          <p class="chart-title">Top senders</p>
+          <p class="chart-sub">By messages received</p>
+          <div id="senders"></div>
+        </div>
+        <div class="chart">
+          <p class="chart-title">Top domains</p>
+          <p class="chart-sub">Organisations behind the senders</p>
+          <div id="domains"></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Senders you never open</h2>
+      <div class="col"><p style="color:var(--muted)">Senders with at least five messages where four in five or more are still unread. These are usually the safest candidates to unsubscribe from or filter.</p></div>
+      <div class="chart" id="ignored"></div>
+    </section>
+  </div>
+
+  <section>
+    <h2>How consent works here</h2>
+    <div class="notice">
+      <p><b>Sign-in happens on Google's or Microsoft's own page.</b> This page never sees your password. The provider shows you the exact permission requested, and you can refuse it.</p>
+      <p><b>Permissions requested are the narrowest that make these reports possible.</b> Gmail: <code>gmail.metadata</code> (headers and labels, no message bodies). Outlook: <code>Mail.ReadBasic</code> (no bodies, no attachments) and <code>User.Read</code> for your address.</p>
+      <p><b>Disconnect</b> drops the data from this tab and, for Gmail, revokes the access token at Google. To remove this app's access from your account completely, use <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">Google account permissions</a>, <a href="https://account.live.com/consent/Manage" target="_blank" rel="noopener">Microsoft personal account consents</a> or <a href="https://myapplications.microsoft.com/" target="_blank" rel="noopener">Microsoft work or school apps</a>.</p>
+      <p><b>Other providers.</b> Yahoo, iCloud, Zoho and company mail servers offer only IMAP, which browsers cannot connect to. Supporting them needs a backend service, covered in the README.</p>
+    </div>
+  </section>
+
+  <footer>
+    Browser-only. No server, no storage. See <a href="./">System design</a> for the wider project.
+  </footer>
+
+</div>
+
+<div class="tip" id="tip" role="tooltip"></div>
+
+<!-- Microsoft sign-in library. Google's is loaded on demand from accounts.google.com. -->
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.30.0/lib/msal-browser.min.js"></script>
+<script>
+/* ============================================================
+   CONFIG: paste your OAuth client IDs here. See README, "Mailbox reports".
+   Client IDs are public identifiers, not secrets: safe to commit.
+   ============================================================ */
+const CONFIG = {
+  googleClientId: '',     // e.g. 1234-abc.apps.googleusercontent.com
+  microsoftClientId: '',  // Application (client) ID from the Azure app registration
+};
+
+const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/gmail.metadata';
+const MS_SCOPES = ['User.Read', 'Mail.ReadBasic'];
+
+/* ---------------- state ---------------- */
+const accounts = [];   // { id, provider, email, token, msAccount, messages: [], status, done, total }
+let msal = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => n.toLocaleString('en-IN');
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+
+function status(html, kind = '') {
+  const el = $('status');
+  el.style.display = html ? 'block' : 'none';
+  el.className = 'demo-status ' + kind;
+  el.innerHTML = html;
+}
+
+/* ---------------- consent gating ---------------- */
+function refreshButtons() {
+  const ok = $('agree').checked;
+  $('btnGoogle').disabled = !ok || !CONFIG.googleClientId;
+  $('btnMicrosoft').disabled = !ok || !CONFIG.microsoftClientId || !window.msal;
+  const missing = [];
+  if (!CONFIG.googleClientId) missing.push('Gmail');
+  if (!CONFIG.microsoftClientId) missing.push('Outlook');
+  $('configHint').innerHTML = missing.length
+    ? `${missing.join(' and ')} sign-in is not set up on this copy yet: add the OAuth client ID to <code>CONFIG</code> in <code>email-reports.html</code>. Sample data works without it.`
+    : (ok ? '' : 'Tick the box above to enable sign-in.');
+}
+$('agree').addEventListener('change', refreshButtons);
+
+/* ---------------- shared helpers ---------------- */
+const AUTOMATED_LOCAL = /^(no-?reply|do-?not-?reply|notifications?|notify|alerts?|news(letter)?s?|mailer(-daemon)?|bounce|updates?|marketing|digest|automated|system)\b/i;
+
+function parseAddress(raw) {
+  raw = raw || '';
+  const m = raw.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  const email = (m ? m[2] : raw).trim().toLowerCase();
+  const name = (m ? m[1] : '').trim() || email;
+  return { name, email };
+}
+
+function normalise(acct, { id, fromName, fromEmail, subject, date, unread, attachments, sent, automatedHint }) {
+  const email = (fromEmail || '').toLowerCase();
+  const domain = email.split('@')[1] || '(unknown)';
+  const local = email.split('@')[0] || '';
+  return {
+    acct: acct.id, id, subject: subject || '(no subject)',
+    fromName: fromName || email, fromEmail: email, domain,
+    date, unread: !!unread, attachments: !!attachments, sent: !!sent,
+    automated: !!automatedHint || AUTOMATED_LOCAL.test(local),
+  };
+}
+
+async function fetchJSON(url, token, tries = 4) {
+  for (let i = 0; ; i++) {
+    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+    if (r.ok) return r.json();
+    if ((r.status === 429 || r.status >= 500) && i < tries) {
+      const wait = Number(r.headers.get('Retry-After')) * 1000 || 500 * 2 ** i;
+      await new Promise(res => setTimeout(res, wait));
+      continue;
+    }
+    const body = await r.text().catch(() => '');
+    const err = new Error(`HTTP ${r.status}`); err.status = r.status; err.body = body;
+    throw err;
+  }
+}
+
+async function pool(items, size, fn) {
+  let i = 0;
+  await Promise.all(Array.from({ length: size }, async () => {
+    while (i < items.length) { const k = i++; await fn(items[k], k); }
+  }));
+}
+
+function addAccount(provider, email, extra = {}) {
+  const existing = accounts.find(a => a.provider === provider && a.email === email);
+  if (existing) Object.assign(existing, extra, { messages: [], done: 0, total: 0, status: 'loading' });
+  const acct = existing || { id: provider + ':' + email, provider, email, messages: [], done: 0, total: 0, status: 'loading', ...extra };
+  if (!existing) accounts.push(acct);
+  renderAccounts();
+  return acct;
+}
+
+/* ---------------- Gmail ---------------- */
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true; s.onload = res; s.onerror = () => rej(new Error('Could not load ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+async function connectGoogle() {
+  if (!window.google?.accounts?.oauth2) await loadScript('https://accounts.google.com/gsi/client');
+  const token = await new Promise((resolve, reject) => {
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: CONFIG.googleClientId,
+      scope: GOOGLE_SCOPE,
+      callback: r => r.error ? reject(new Error(r.error_description || r.error)) : resolve(r),
+      error_callback: e => reject(new Error(e.message || e.type || 'Sign-in was cancelled')),
+    });
+    client.requestAccessToken({ prompt: 'consent' });
+  });
+  if (!google.accounts.oauth2.hasGrantedAllScopes(token, GOOGLE_SCOPE)) {
+    throw new Error('Permission to read message details was not granted, so there is nothing to report on.');
+  }
+  const at = token.access_token;
+  const base = 'https://gmail.googleapis.com/gmail/v1/users/me';
+  const profile = await fetchJSON(base + '/profile', at);
+  const acct = addAccount('gmail', profile.emailAddress.toLowerCase(), { token: at });
+  const limit = Number($('limit').value);
+
+  const ids = [];
+  let pageToken = '';
+  while (ids.length < limit) {
+    const q = new URLSearchParams({ maxResults: String(Math.min(500, limit - ids.length)) });
+    if (pageToken) q.set('pageToken', pageToken);
+    const page = await fetchJSON(`${base}/messages?${q}`, at);
+    (page.messages || []).forEach(m => ids.push(m.id));
+    if (!page.nextPageToken) break;
+    pageToken = page.nextPageToken;
+  }
+  acct.total = ids.length; renderAccounts();
+
+  const headers = ['From', 'Subject', 'Date', 'List-Unsubscribe', 'Content-Type'].map(h => 'metadataHeaders=' + encodeURIComponent(h)).join('&');
+  await pool(ids, 8, async id => {
+    const m = await fetchJSON(`${base}/messages/${id}?format=metadata&${headers}`, at);
+    const h = Object.fromEntries((m.payload?.headers || []).map(x => [x.name.toLowerCase(), x.value]));
+    const labels = m.labelIds || [];
+    const from = parseAddress(h.from);
+    acct.messages.push(normalise(acct, {
+      id, fromName: from.name, fromEmail: from.email, subject: h.subject,
+      date: new Date(Number(m.internalDate)),
+      unread: labels.includes('UNREAD'),
+      attachments: /multipart\/mixed/i.test(h['content-type'] || ''),
+      sent: labels.includes('SENT'),
+      automatedHint: !!h['list-unsubscribe'] || labels.some(l => /^CATEGORY_(PROMOTIONS|SOCIAL|UPDATES|FORUMS)$/.test(l)),
+    }));
+    acct.done++; if (acct.done % 20 === 0) renderAccounts();
+  });
+  acct.status = 'ready';
+}
+
+/* ---------------- Outlook / Microsoft Graph ---------------- */
+async function getMsal() {
+  if (msal) return msal;
+  msal = new window.msal.PublicClientApplication({
+    auth: {
+      clientId: CONFIG.microsoftClientId,
+      authority: 'https://login.microsoftonline.com/common',
+      redirectUri: new URL('email-auth-redirect.html', location.href).href,
+    },
+    cache: { cacheLocation: 'memoryStorage' },  // tokens never touch disk
+  });
+  await msal.initialize();
+  return msal;
+}
+
+async function connectMicrosoft() {
+  const app = await getMsal();
+  const login = await app.loginPopup({ scopes: MS_SCOPES, prompt: 'select_account' });
+  const missing = MS_SCOPES.filter(s => !login.scopes.map(x => x.toLowerCase()).includes(s.toLowerCase()));
+  if (missing.length) throw new Error('Permission was not granted for: ' + missing.join(', '));
+  const at = login.accessToken;
+  const me = await fetchJSON('https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName', at);
+  const self = (me.mail || me.userPrincipalName || login.account.username).toLowerCase();
+  const acct = addAccount('outlook', self, { token: at, msAccount: login.account });
+  const limit = Number($('limit').value);
+
+  const select = 'id,from,subject,receivedDateTime,isRead,hasAttachments,inferenceClassification';
+  let url = `https://graph.microsoft.com/v1.0/me/messages?$top=100&$select=${select}&$orderby=receivedDateTime desc`;
+  acct.total = limit;
+  while (url && acct.messages.length < limit) {
+    const page = await fetchJSON(url, at);
+    for (const m of page.value || []) {
+      if (acct.messages.length >= limit) break;
+      const fromEmail = m.from?.emailAddress?.address || '';
+      acct.messages.push(normalise(acct, {
+        id: m.id, fromName: m.from?.emailAddress?.name, fromEmail, subject: m.subject,
+        date: new Date(m.receivedDateTime), unread: !m.isRead, attachments: m.hasAttachments,
+        sent: fromEmail.toLowerCase() === self,
+        automatedHint: m.inferenceClassification === 'other',
+      }));
+    }
+    acct.done = acct.messages.length; renderAccounts();
+    url = page['@odata.nextLink'];
+  }
+  acct.total = acct.done;
+  acct.status = 'ready';
+}
+
+/* ---------------- sample data (clearly labelled, fictional) ---------------- */
+function connectSample() {
+  let seed = 20261128;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const pick = arr => arr[Math.floor(rnd() * arr.length)];
+  const senders = [
+    // [name, email, weight, unreadRate, automated, typical hour]
+    ['Priya Raman', 'priya@acme-steel.example', 9, .05, 0, 10],
+    ['Vikram Shah', 'vikram@northgear.example', 6, .1, 0, 15],
+    ['Accounts Team', 'accounts@northgear.example', 5, .2, 0, 11],
+    ['Meera Iyer', 'meera@polyform.example', 4, .1, 0, 17],
+    ['Rahul Menon', 'rahul@acme-steel.example', 4, .15, 0, 12],
+    ['Purchase Desk', 'purchase@polyform.example', 3, .3, 0, 9],
+    ['Freight Updates', 'noreply@shipfast.example', 8, .7, 1, 7],
+    ['Market Digest', 'newsletter@metalsdaily.example', 7, .92, 1, 6],
+    ['Bank Alerts', 'alerts@citybank.example', 6, .5, 1, 20],
+    ['Trade Events', 'marketing@expoindia.example', 5, .97, 1, 13],
+    ['Cloud Billing', 'billing@cloudhost.example', 2, .4, 1, 3],
+    ['Social Network', 'notifications@social.example', 6, .95, 1, 21],
+    ['Supplier Portal', 'do-not-reply@vendorhub.example', 4, .6, 1, 8],
+    ['Anita Das', 'anita.das@mail.example', 2, 0, 0, 19],
+  ];
+  const subjects = ['PO confirmation', 'Revised quote', 'Shipment dispatched', 'Weekly prices', 'Invoice attached', 'Meeting notes', 'Delivery delay', 'Your statement is ready', 'Exhibition invite', 'Follow-up', 'Payment received'];
+  const total = senders.reduce((s, x) => s + x[2], 0);
+  const acct = addAccount('sample', 'sample.mailbox@example.com', { sample: true });
+  const n = Number($('limit').value);
+  const now = Date.now();
+  for (let i = 0; i < n; i++) {
+    let r = rnd() * total, s = senders[0];
+    for (const x of senders) { r -= x[2]; if (r <= 0) { s = x; break; } }
+    const daysAgo = Math.floor(Math.pow(rnd(), 1.15) * 84);
+    const d = new Date(now - daysAgo * 864e5);
+    if (!s[4] && (d.getDay() === 0 || d.getDay() === 6) && rnd() < .8) d.setDate(d.getDate() - (d.getDay() === 0 ? 2 : 1));
+    d.setHours(Math.max(0, Math.min(23, Math.round(s[5] + (rnd() - .5) * 5))), Math.floor(rnd() * 60));
+    acct.messages.push(normalise(acct, {
+      id: 's' + i, fromName: s[0], fromEmail: s[1], subject: pick(subjects), date: d,
+      unread: rnd() < s[3], attachments: !s[4] && rnd() < .3, sent: false, automatedHint: !!s[4],
+    }));
+  }
+  for (let i = 0; i < Math.round(n * .15); i++) {
+    acct.messages.push(normalise(acct, { id: 'o' + i, fromEmail: acct.email, fromName: 'You', date: new Date(now - rnd() * 84 * 864e5), sent: true }));
+  }
+  acct.done = acct.total = acct.messages.length;
+  acct.status = 'ready';
+}
+
+/* ---------------- connect / disconnect ---------------- */
+async function run(label, fn) {
+  status(`<p>Connecting ${label}. Approve the request in the sign-in window.</p>`);
+  try {
+    await fn();
+    status('');
+  } catch (e) {
+    console.error(e);
+    accounts.filter(a => a.status === 'loading').forEach(a => a.status = 'error');
+    let msg = esc(e.message || e);
+    if (e.status === 401 || e.status === 403) msg = 'The provider refused the request. Access may have been denied or the session expired. Try connecting again.';
+    if (/popup|interaction_in_progress|user_cancelled|popup_closed/i.test(e.message || e.errorCode || '')) msg = 'The sign-in window was closed or blocked before access was granted. Allow pop-ups for this site and try again.';
+    status(`<p><b>${esc(label)} not connected.</b> ${msg}</p>`, 'bad');
+  }
+  renderAccounts();
+  renderReport();
+}
+
+$('btnGoogle').onclick = () => run('Gmail', connectGoogle);
+$('btnMicrosoft').onclick = () => run('Outlook', connectMicrosoft);
+$('btnSample').onclick = () => run('sample data', async () => connectSample());
+
+async function disconnect(id) {
+  const i = accounts.findIndex(a => a.id === id);
+  if (i < 0) return;
+  const a = accounts[i];
+  accounts.splice(i, 1);
+  if (a.provider === 'gmail' && a.token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(a.token, () => {});
+  if (a.provider === 'outlook' && msal && a.msAccount) {
+    try { await msal.clearCache({ account: a.msAccount }); } catch { /* memory cache is dropped on reload anyway */ }
+  }
+  a.messages.length = 0; a.token = null;
+  status(`<p><b>${esc(a.email)} disconnected.</b> Its data has been removed from this tab${a.provider === 'gmail' ? ' and the access token revoked at Google' : ''}.</p>`, 'ok');
+  renderAccounts();
+  renderReport();
+}
+
+function renderAccounts() {
+  const label = { gmail: 'Gmail', outlook: 'Outlook', sample: 'Sample data' };
+  $('accounts').innerHTML = accounts.map(a => {
+    const state = a.status === 'loading'
+      ? `reading ${fmt(a.done)}${a.total ? ' / ' + fmt(a.total) : ''}<div class="progress"><i style="width:${a.total ? pct(a.done, a.total) : 5}%"></i></div>`
+      : a.status === 'error' ? `stopped after ${fmt(a.messages.length)}` : `${fmt(a.messages.length)} messages`;
+    return `<div class="acct"><div class="who"><b>${esc(a.email)}</b><span>${label[a.provider]}</span></div>
+      <div class="state">${state}</div>
+      <button class="btn-min" data-disc="${esc(a.id)}">Disconnect</button></div>`;
+  }).join('');
+}
+$('accounts').addEventListener('click', e => { const b = e.target.closest('[data-disc]'); if (b) disconnect(b.dataset.disc); });
+
+/* ---------------- report ---------------- */
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const dayIdx = d => (d.getDay() + 6) % 7;
+const weekStart = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - dayIdx(x)); return x; };
+const shortDate = d => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+
+function currentMessages() {
+  const f = $('acctFilter').value;
+  return accounts.filter(a => a.status !== 'loading' && (f === 'all' || a.id === f)).flatMap(a => a.messages);
+}
+
+function groupSenders(rx) {
+  const m = new Map();
+  for (const x of rx) {
+    const s = m.get(x.fromEmail) || { name: x.fromName, email: x.fromEmail, domain: x.domain, n: 0, unread: 0, last: x.date, automated: x.automated };
+    s.n++; s.unread += x.unread; if (x.date > s.last) s.last = x.date; s.automated ||= x.automated;
+    m.set(x.fromEmail, s);
+  }
+  return [...m.values()].sort((a, b) => b.n - a.n);
+}
+
+function renderReport() {
+  const ready = accounts.filter(a => a.status !== 'loading' && a.messages.length);
+  $('report').hidden = !ready.length;
+  if (!ready.length) return;
+
+  const sel = $('acctFilter'), prev = sel.value;
+  sel.innerHTML = (ready.length > 1 ? '<option value="all">All accounts</option>' : '') +
+    ready.map(a => `<option value="${esc(a.id)}">${esc(a.email)}</option>`).join('');
+  sel.value = [...sel.options].some(o => o.value === prev) ? prev : sel.options[0].value;
+  $('sampleFlag').innerHTML = ready.some(a => a.sample) ? '<span class="sample-flag">Includes sample data</span>' : '';
+
+  const all = currentMessages();
+  const rx = all.filter(m => !m.sent);
+  const sentN = all.length - rx.length;
+  const dates = rx.map(m => +m.date).sort((a, b) => a - b);
+  $('rangeLine').textContent = rx.length
+    ? `${fmt(rx.length)} received messages from ${shortDate(new Date(dates[0]))} to ${shortDate(new Date(dates[dates.length - 1]))}, ${new Date(dates[dates.length - 1]).getFullYear()}.`
+    : 'No received messages in this selection.';
+
+  const unread = rx.filter(m => m.unread).length;
+  const auto = rx.filter(m => m.automated).length;
+  const att = rx.filter(m => m.attachments).length;
+  const senders = groupSenders(rx);
+  const weeks = Math.round((weekStart(new Date(dates[dates.length - 1])) - weekStart(new Date(dates[0]))) / (7 * 864e5)) + 1 || 1;
+  $('tiles').innerHTML = [
+    ['Received', fmt(rx.length), `${fmt(Math.round(rx.length / weeks))} a week`],
+    ['Sent', fmt(sentN), 'in the same messages read'],
+    ['Unread', pct(unread, rx.length) + '%', `${fmt(unread)} messages`],
+    ['Automated', pct(auto, rx.length) + '%', 'newsletters, alerts, no-reply'],
+    ['Senders', fmt(senders.length), `${fmt(new Set(rx.map(m => m.domain)).size)} domains`],
+    ['Attachments', pct(att, rx.length) + '%', `${fmt(att)} messages`],
+  ].map(([k, v, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+
+  renderWeekly(rx);
+  renderHeat(rx);
+  renderSenderTables(senders);
+}
+
+function renderWeekly(rx) {
+  const el = $('weekly');
+  if (!rx.length) { el.innerHTML = ''; $('weeklyAxis').innerHTML = ''; $('weeklyTable').innerHTML = ''; return; }
+  const counts = new Map();
+  for (const m of rx) { const k = +weekStart(m.date); counts.set(k, (counts.get(k) || 0) + 1); }
+  const first = Math.min(...counts.keys()), last = Math.max(...counts.keys());
+  const rows = [];
+  for (let t = new Date(first); +t <= last; t.setDate(t.getDate() + 7)) rows.push([new Date(t), counts.get(+t) || 0]);
+  const max = Math.max(...rows.map(r => r[1]));
+  const nice = Math.ceil(max / 10) * 10 || 10;
+  const avg = Math.round(rx.length / rows.length);
+  $('weeklySub').textContent = `Average ${fmt(avg)} a week over ${rows.length} week${rows.length > 1 ? 's' : ''}. The latest week may be partial.`;
+  el.innerHTML = `<div class="gridline" style="bottom:100%"><span>${fmt(nice)}</span></div><div class="gridline" style="bottom:50%"><span>${fmt(nice / 2)}</span></div>` +
+    rows.map(([d, n]) => `<div class="b" tabindex="0" data-tip="<b>${fmt(n)}</b> received, week of ${shortDate(d)}"><i style="height:${n / nice * 100}%"></i></div>`).join('');
+  $('weeklyAxis').innerHTML = `<span>${shortDate(rows[0][0])}</span><span>${shortDate(rows[rows.length - 1][0])}</span>`;
+  $('weeklyTable').innerHTML = `<table class="rtable"><tr><th>Week of</th><th class="n">Received</th></tr>${rows.map(([d, n]) => `<tr><td>${shortDate(d)}</td><td class="n">${fmt(n)}</td></tr>`).join('')}</table>`;
+}
+
+function renderHeat(rx) {
+  const grid = Array.from({ length: 7 }, () => Array(24).fill(0));
+  rx.forEach(m => grid[dayIdx(m.date)][m.date.getHours()]++);
+  const max = Math.max(1, ...grid.flat());
+  let peak = [0, 0];
+  grid.forEach((r, d) => r.forEach((v, h) => { if (v > grid[peak[0]][peak[1]]) peak = [d, h]; }));
+  const hr = h => `${String(h).padStart(2, '0')}:00`;
+  $('heatSub').textContent = rx.length ? `Busiest slot: ${DAYS[peak[0]]} ${hr(peak[1])} to ${hr((peak[1] + 1) % 24)}, ${fmt(grid[peak[0]][peak[1]])} messages.` : '';
+  let html = '<span></span>' + Array.from({ length: 24 }, (_, h) => `<span class="hl">${h % 3 === 0 ? h : ''}</span>`).join('');
+  grid.forEach((row, d) => {
+    html += `<span class="rl">${DAYS[d]}</span>` + row.map((v, h) => {
+      const bg = v ? `background:color-mix(in srgb, var(--accent) ${Math.round(12 + v / max * 88)}%, var(--surface))` : '';
+      return `<span class="c" style="${bg}" data-tip="<b>${fmt(v)}</b> on ${DAYS[d]}, ${hr(h)} to ${hr((h + 1) % 24)}"></span>`;
+    }).join('');
+  });
+  $('heat').innerHTML = html;
+}
+
+function senderTable(list, cols) {
+  if (!list.length) return '<p class="empty">Nothing to show.</p>';
+  return `<div class="tablewrap"><table class="rtable"><tr>${cols.map(c => `<th class="${c.n ? 'n' : ''}">${c.h}</th>`).join('')}</tr>` +
+    list.map(r => `<tr>${cols.map(c => `<td class="${c.n ? 'n' : ''}">${c.f(r)}</td>`).join('')}</tr>`).join('') + '</table></div>';
+}
+
+function renderSenderTables(senders) {
+  const who = s => `${esc(s.name)}${s.automated ? '<span class="pill">auto</span>' : ''}<small>${esc(s.email)}</small>`;
+  $('senders').innerHTML = senderTable(senders.slice(0, 12), [
+    { h: 'Sender', f: who },
+    { h: 'Msgs', n: 1, f: s => fmt(s.n) },
+    { h: 'Unread', n: 1, f: s => pct(s.unread, s.n) + '%' },
+  ]);
+
+  const dm = new Map();
+  senders.forEach(s => { const d = dm.get(s.domain) || { domain: s.domain, n: 0, senders: 0 }; d.n += s.n; d.senders++; dm.set(s.domain, d); });
+  $('domains').innerHTML = senderTable([...dm.values()].sort((a, b) => b.n - a.n).slice(0, 12), [
+    { h: 'Domain', f: d => esc(d.domain) },
+    { h: 'Senders', n: 1, f: d => fmt(d.senders) },
+    { h: 'Msgs', n: 1, f: d => fmt(d.n) },
+  ]);
+
+  const ignored = senders.filter(s => s.n >= 5 && s.unread / s.n >= .8).sort((a, b) => b.unread - a.unread);
+  $('ignored').innerHTML = ignored.length ? senderTable(ignored, [
+    { h: 'Sender', f: who },
+    { h: 'Unread', n: 1, f: s => `${fmt(s.unread)} of ${fmt(s.n)}` },
+    { h: 'Last', n: 1, f: s => shortDate(s.last) },
+  ]) : '<p class="empty">No sender meets the threshold. You open most of what arrives.</p>';
+}
+
+$('acctFilter').addEventListener('change', renderReport);
+
+/* ---------------- export ---------------- */
+$('csvBtn').onclick = () => {
+  const rx = currentMessages().filter(m => !m.sent);
+  const q = v => `"${String(v).replace(/"/g, '""')}"`;
+  const lines = [['sender_name', 'sender_email', 'domain', 'messages', 'unread', 'unread_pct', 'automated', 'last_received'].join(',')];
+  groupSenders(rx).forEach(s => lines.push([q(s.name), q(s.email), q(s.domain), s.n, s.unread, pct(s.unread, s.n), s.automated ? 'yes' : 'no', s.last.toISOString().slice(0, 10)].join(',')));
+  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: `mailbox-report-${new Date().toISOString().slice(0, 10)}.csv` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+$('printBtn').onclick = () => window.print();
+
+/* ---------------- tooltip ---------------- */
+const tip = $('tip');
+function showTip(e) {
+  const t = e.target.closest('[data-tip]');
+  if (!t) { tip.style.opacity = 0; return; }
+  tip.innerHTML = t.dataset.tip;
+  const r = t.getBoundingClientRect();
+  const x = Math.min(window.innerWidth - tip.offsetWidth - 8, Math.max(8, r.left + r.width / 2 - tip.offsetWidth / 2));
+  tip.style.left = x + 'px';
+  tip.style.top = Math.max(8, r.top - tip.offsetHeight - 8) + 'px';
+  tip.style.opacity = 1;
+}
+document.addEventListener('mouseover', showTip);
+document.addEventListener('focusin', showTip);
+document.addEventListener('mouseout', e => { if (!e.relatedTarget?.closest?.('[data-tip]')) tip.style.opacity = 0; });
+window.addEventListener('scroll', () => tip.style.opacity = 0, { passive: true });
+
+refreshButtons();
+</script>
+</body>
+</html>
